@@ -7,6 +7,9 @@ public class AppConfig
 {
     public string SystemPrompt { get; set; } = "You are connected to the Wired. Be precise and technical.";
     public string DefaultProvider { get; set; } = "claude";
+    public string SharedMemoryPath { get; set; } = "";
+    public string SharedImagesPath { get; set; } = "";
+    public bool SoundsEnabled { get; set; } = true;
     public ClaudeConfig Claude { get; set; } = new();
     public OllamaConfig Ollama { get; set; } = new();
     public OpenCodeConfig OpenCode { get; set; } = new();

@@ -138,7 +138,7 @@
                                 </LinearGradientBrush>
                             </Border.Background>
                             <Grid>
-                                <!-- BOOT button -->
+                                <!-- BOOT button (taskbar boot = show all windows) -->
                                 <Border x:Name="BootBtn" Width="64" HorizontalAlignment="Left"
                                         Margin="2" CornerRadius="2" Cursor="Hand"
                                         MouseLeftButtonDown="BootBtn_Click">
@@ -173,6 +173,21 @@
                                 </StackPanel>
                             </Grid>
                         </Border>
+                        <!-- ══ BOOT SEQUENCE OVERLAY ══ -->
+                        <Grid x:Name="BootOverlay" Panel.ZIndex="20"
+                              Background="#010008" IsHitTestVisible="False">
+                            <ScrollViewer x:Name="BootScroll"
+                                          VerticalScrollBarVisibility="Hidden"
+                                          HorizontalScrollBarVisibility="Disabled"
+                                          Padding="20,16">
+                                <StackPanel x:Name="BootLines"/>
+                            </ScrollViewer>
+                        </Grid>
+
+                        <!-- ══ SCREENSAVER OVERLAY ══ -->
+                        <Canvas x:Name="SsaverOverlay" Visibility="Collapsed"
+                                Panel.ZIndex="21" Background="#010008"/>
+
                     </Grid>
                 </Border>
 

@@ -35,7 +35,20 @@ public class OpenAICompatProvider : IChatProvider
         CancellationToken ct = default)
     {
         var msgs = new List<object> { new { role = "system", content = systemPrompt } };
-        msgs.AddRange(history.Select(h => (object)new { role = h.Role, content = h.Content }));
+        msgs.AddRange(history.Select(h =>
+        {
+            if (h.ImageBase64 != null)
+                return (object)new
+                {
+                    role = h.Role,
+                    content = new object[]
+                    {
+                        new { type = "image_url", image_url = new { url = $"data:{h.ImageMime ?? "image/png"};base64,{h.ImageBase64}" } },
+                        new { type = "text", text = h.Content }
+                    }
+                };
+            return (object)new { role = h.Role, content = h.Content };
+        }));
 
         var body = JsonSerializer.Serialize(new { model = Model, stream = true, messages = msgs });
 

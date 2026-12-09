@@ -27,7 +27,20 @@ public class AnthropicProvider : IChatProvider
         Action<string> onChunk,
         CancellationToken ct = default)
     {
-        var messages = history.Select(h => new { role = h.Role, content = h.Content }).ToArray();
+        var messages = history.Select(h =>
+        {
+            if (h.ImageBase64 != null)
+                return (object)new
+                {
+                    role = h.Role,
+                    content = new object[]
+                    {
+                        new { type = "image", source = new { type = "base64", media_type = h.ImageMime ?? "image/png", data = h.ImageBase64 } },
+                        new { type = "text", text = h.Content }
+                    }
+                };
+            return (object)new { role = h.Role, content = h.Content };
+        }).ToArray();
         var body = JsonSerializer.Serialize(new
         {
             model = Model,

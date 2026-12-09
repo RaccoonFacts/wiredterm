@@ -1,6 +1,6 @@
 namespace WiredTerm.Providers;
 
-public record HistoryMessage(string Role, string Content);
+public record HistoryMessage(string Role, string Content, string? ImageBase64 = null, string? ImageMime = null);
 
 public interface IChatProvider
 {

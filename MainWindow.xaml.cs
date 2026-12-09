@@ -7,8 +7,10 @@ using System.Windows.Media;
 using System.Windows.Media.Effects;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
+using WiredTerm.Audio;
 using WiredTerm.Config;
 using WiredTerm.Effects;
+using WiredTerm.History;
 using WiredTerm.ImageGen;
 using WiredTerm.Models;
 using WiredTerm.Providers;
@@ -43,7 +45,11 @@ public partial class MainWindow : Window
         public List<HistoryMessage> History = [];
         public CancellationTokenSource? Cts;
         public bool Hidden = true;
+        public (string B64, string Mime)? PendingImage;
     }
+
+    // ── Screensaver symbols ──────────────────────────────────────────────────
+    class SsSymbol { public TextBlock Tb = null!; public double X, Y, Vx, Vy; }
 
     readonly Dictionary<string, WinState> _wins = [];
 
@@ -55,8 +61,16 @@ public partial class MainWindow : Window
 
     int _activeStreams;
     WriteableBitmap? _noiseBmp;
-    readonly DispatcherTimer _noiseTick = new() { Interval = TimeSpan.FromMilliseconds(80) };
-    readonly DispatcherTimer _clockTick = new() { Interval = TimeSpan.FromSeconds(1) };
+    readonly DispatcherTimer _noiseTick  = new() { Interval = TimeSpan.FromMilliseconds(80) };
+    readonly DispatcherTimer _clockTick  = new() { Interval = TimeSpan.FromSeconds(1) };
+    readonly DispatcherTimer _idleTick   = new() { Interval = TimeSpan.FromMinutes(2) };
+    readonly DispatcherTimer _ssaverTick = new() { Interval = TimeSpan.FromMilliseconds(50) };
+    readonly List<SsSymbol>  _ssSymbols  = [];
+    bool _ssaverActive;
+
+    static readonly string[] SsaverGlyphs =
+        ["◈","◉","◫","◪","⊛","⊗","⊕","⊘","⌬","⌭","▲","▼","◆",
+         "lain","wired","navi","⌚","✦","✧","⟁","⌁","⌀","♤","⚙","☽"];
 
     // Desktop drag state
     WinState? _drag;
@@ -77,14 +91,21 @@ public partial class MainWindow : Window
             ["opencode"] = OpenAICompatProvider.FromOpenCode(_config.OpenCode),
         };
 
-        _noiseTick.Tick += (_, _) => RefreshNoise();
-        _clockTick.Tick += (_, _) => ClockText.Text = DateTime.Now.ToString("HH:mm:ss");
+        SoundEngine.Enabled = _config.SoundsEnabled;
+        _noiseTick.Tick  += (_, _) => RefreshNoise();
+        _clockTick.Tick  += (_, _) => ClockText.Text = DateTime.Now.ToString("HH:mm:ss");
+        _ssaverTick.Tick += SsaverTick;
+        _idleTick.Tick   += (_, _) => StartScreensaver();
         _clockTick.Start();
+
+        Root.PreviewMouseDown += (_, _) => ResetIdle();
+        Root.PreviewKeyDown   += (_, _) => ResetIdle();
 
         BuildDesktop();
 
         var defaultId = Defs.Any(d => d.ProvId == _config.DefaultProvider) ? _config.DefaultProvider : "claude";
         ShowWin(defaultId);
+        _ = RunBootAsync();
     }
 
     // ── Desktop build ────────────────────────────────────────────────────────
@@ -252,6 +273,27 @@ public partial class MainWindow : Window
         };
         inputBox.KeyDown += (s, e) =>
         {
+            ResetIdle();
+            SoundEngine.PlayClick();
+            if (e.Key == Key.V && (Keyboard.Modifiers & ModifierKeys.Control) != 0 && Clipboard.ContainsImage())
+            {
+                var src = Clipboard.GetImage();
+                var encoder = new PngBitmapEncoder();
+                encoder.Frames.Add(BitmapFrame.Create(src));
+                using var pms = new MemoryStream();
+                encoder.Save(pms);
+                var bytes = pms.ToArray();
+                ws.PendingImage = (Convert.ToBase64String(bytes), "image/png");
+                var preview = new BitmapImage();
+                preview.BeginInit();
+                preview.StreamSource = new MemoryStream(bytes);
+                preview.CacheOption  = BitmapCacheOption.OnLoad;
+                preview.EndInit();
+                ws.Items.Add(new DisplayItem { Role = "image", Image = preview, Text = "pasted — will attach to next message" });
+                ScrollBottom(ws);
+                e.Handled = true;
+                return;
+            }
             if (e.Key == Key.Return)
             {
                 var txt = inputBox.Text.Trim();
@@ -306,8 +348,20 @@ public partial class MainWindow : Window
         ws.Input    = inputBox;
         _wins[def.Id] = ws;
 
-        ws.Items.Add(new DisplayItem { Role = "system",
-            Text = $"[{def.Title}] connected // {DateTime.Now:yyyy-MM-dd HH:mm}" });
+        var saved = HistoryStore.Load(def.Id);
+        if (saved.Count == 0)
+        {
+            ws.Items.Add(new DisplayItem { Role = "system",
+                Text = $"[{def.Title}] connected // {DateTime.Now:yyyy-MM-dd HH:mm}" });
+        }
+        else
+        {
+            ws.History = saved;
+            foreach (var msg in saved)
+                ws.Items.Add(new DisplayItem { Role = msg.Role, Text = msg.Content });
+            ws.Items.Add(new DisplayItem { Role = "system",
+                Text = $"── {saved.Count} messages restored ──" });
+        }
     }
 
     void MakeComfyWin(AppDef def)
@@ -539,7 +593,9 @@ public partial class MainWindow : Window
 
         if (!_providers.TryGetValue(ws.ProviderId, out var provider)) return;
 
-        ws.History.Add(new HistoryMessage("user", text));
+        var pending = ws.PendingImage;
+        ws.PendingImage = null;
+        ws.History.Add(new HistoryMessage("user", text, pending?.B64, pending?.Mime));
         ws.Items.Add(new DisplayItem { Role = "user", Text = text });
 
         var reply = new DisplayItem { Role = "assistant", Text = "" };
@@ -556,6 +612,8 @@ public partial class MainWindow : Window
                 chunk => Dispatcher.InvokeAsync(() => { reply.Text += chunk; ScrollBottom(ws); }),
                 ws.Cts.Token);
             ws.History.Add(new HistoryMessage("assistant", reply.Text));
+            HistoryStore.Save(ws.Id, ws.History);
+            SoundEngine.PlayNotify();
         }
         catch (OperationCanceledException) { reply.Text += " [cancelled]"; }
         catch (Exception ex) { ws.Items.Add(new DisplayItem { Role = "error", Text = ex.Message }); }
@@ -582,7 +640,7 @@ public partial class MainWindow : Window
                 break;
             case "help":
                 ws.Items.Add(new DisplayItem { Role = "system",
-                    Text = "/clear  /model [name[:model]]  /imagine <prompt>  Esc = cancel" });
+                    Text = "/clear  /model [name[:model]]  /imagine <prompt>  /remember <text>  /recall  /forget  Esc=cancel  Ctrl+V=paste image" });
                 break;
             case "model":
                 if (string.IsNullOrEmpty(arg)) { ws.Items.Add(new DisplayItem { Role = "system", Text = ws.ProviderId }); break; }
@@ -599,6 +657,32 @@ public partial class MainWindow : Window
                 if (!_comfy.IsConfigured) { ws.Items.Add(new DisplayItem { Role = "error", Text = "comfyui checkpoint not set" }); break; }
                 if (!string.IsNullOrEmpty(arg)) _ = ImagineAsync(ws, arg);
                 break;
+            case "remember":
+                if (!string.IsNullOrEmpty(arg))
+                {
+                    var memPath = GetMemoryPath();
+                    Directory.CreateDirectory(Path.GetDirectoryName(memPath)!);
+                    File.AppendAllText(memPath, $"\n[{DateTime.Now:yyyy-MM-dd HH:mm}] {arg}");
+                    ws.Items.Add(new DisplayItem { Role = "system", Text = $"remembered: {arg}" });
+                }
+                break;
+            case "recall":
+            case "mem":
+            {
+                var mp = GetMemoryPath();
+                if (!File.Exists(mp)) { ws.Items.Add(new DisplayItem { Role = "system", Text = "no memory yet. use /remember <text>" }); break; }
+                var memText = File.ReadAllText(mp);
+                ws.History.Add(new HistoryMessage("user", $"[WIRED MEMORY DUMP]\n{memText}\n[END MEMORY]"));
+                ws.Items.Add(new DisplayItem { Role = "system", Text = $"memory injected ({memText.Length} chars)" });
+                break;
+            }
+            case "forget":
+            {
+                var mp = GetMemoryPath();
+                if (File.Exists(mp)) File.Delete(mp);
+                ws.Items.Add(new DisplayItem { Role = "system", Text = "shared memory cleared" });
+                break;
+            }
             default:
                 ws.Items.Add(new DisplayItem { Role = "error", Text = $"unknown: /{cmd}" });
                 break;
@@ -640,6 +724,7 @@ public partial class MainWindow : Window
 
     void Desktop_MouseMove(object sender, MouseEventArgs e)
     {
+        ResetIdle();
         if (_drag == null || e.LeftButton != MouseButtonState.Pressed) { _drag = null; return; }
         var pos = e.GetPosition(DesktopCanvas);
         Canvas.SetLeft(_drag.Frame, _dragWinPos.X + pos.X - _dragStart.X);
@@ -698,6 +783,159 @@ public partial class MainWindow : Window
         else
             StaticNoise.RefillFrame(_noiseBmp);
         NoiseOverlay.Source = _noiseBmp;
+    }
+
+    // ── Boot sequence ────────────────────────────────────────────────────────
+
+    async Task RunBootAsync()
+    {
+        BootOverlay.Visibility = Visibility.Visible;
+        SoundEngine.PlayStartup();
+
+        // CRT warmup flicker
+        for (int i = 0; i < 10; i++)
+        {
+            BootOverlay.Opacity = i % 2 == 0 ? 0.05 : 1;
+            await Task.Delay(55);
+        }
+        BootOverlay.Opacity = 1;
+        await Task.Delay(200);
+
+        string[] lines =
+        [
+            "NAVI OS v1.0  (c) 1999 TACHIBANA LABS",
+            "",
+            "checking memory ... 640K OK",
+            "WIRED.SYS ............. OK",
+            "NET.SYS ............... OK",
+            "DISPLAY.DRV ........... OK",
+            "",
+            "connecting to THE WIRED...",
+            "  > establishing protocol layer",
+            "  > handshake: 56.6K",
+            "  > authentication: PASS",
+            "  > identity: confirmed",
+            "",
+            "ACCESS GRANTED",
+            "",
+            "welcome to the wired.",
+        ];
+
+        foreach (var line in lines)
+        {
+            await Dispatcher.InvokeAsync(() =>
+            {
+                bool highlight = line.Contains("GRANTED") || line.Contains("welcome");
+                var tb = new TextBlock
+                {
+                    Text       = line,
+                    FontFamily = new FontFamily("Consolas"),
+                    FontSize   = 10.5,
+                    Foreground = new SolidColorBrush(highlight
+                        ? Color.FromRgb(0xc7, 0x7d, 0xff)
+                        : Color.FromRgb(0x00, 0xdd, 0x60)),
+                };
+                if (highlight)
+                    tb.Effect = new DropShadowEffect { Color = Color.FromRgb(0xc7, 0x7d, 0xff), BlurRadius = 8, ShadowDepth = 0, Opacity = 0.8 };
+                BootLines.Children.Add(tb);
+                BootScroll.ScrollToEnd();
+            });
+            await Task.Delay(line.Contains("establishing") || line.Contains("handshake") ? 220 : 70);
+        }
+
+        await Task.Delay(700);
+
+        for (double op = 1.0; op >= 0; op -= 0.06)
+        {
+            await Dispatcher.InvokeAsync(() => BootOverlay.Opacity = op);
+            await Task.Delay(16);
+        }
+        await Dispatcher.InvokeAsync(() => BootOverlay.Visibility = Visibility.Collapsed);
+        _idleTick.Start();
+    }
+
+    // ── Screensaver ──────────────────────────────────────────────────────────
+
+    void StartScreensaver()
+    {
+        if (_ssaverActive) return;
+        _ssaverActive = true;
+        _idleTick.Stop();
+        SsaverOverlay.Children.Clear();
+        _ssSymbols.Clear();
+        var rng = new Random();
+        double w = Math.Max(ScreenBorder.ActualWidth, 100);
+        double h = Math.Max(ScreenBorder.ActualHeight - 26, 100);
+        for (int i = 0; i < 30; i++)
+        {
+            Color col = (i % 3) switch
+            {
+                0 => Color.FromRgb(0xc7, 0x7d, 0xff),
+                1 => Color.FromRgb(0x5b, 0x21, 0xb6),
+                _ => Color.FromRgb(0x40, 0x0a, 0x80),
+            };
+            var sym = new SsSymbol
+            {
+                X  = rng.NextDouble() * w,
+                Y  = rng.NextDouble() * h,
+                Vx = (rng.NextDouble() - 0.5) * 0.9,
+                Vy = (rng.NextDouble() - 0.5) * 0.9,
+                Tb = new TextBlock
+                {
+                    Text       = SsaverGlyphs[rng.Next(SsaverGlyphs.Length)],
+                    FontFamily = new FontFamily("Consolas"),
+                    FontSize   = rng.Next(9, 20),
+                    Foreground = new SolidColorBrush(col),
+                    Opacity    = 0.25 + rng.NextDouble() * 0.65,
+                },
+            };
+            Canvas.SetLeft(sym.Tb, sym.X);
+            Canvas.SetTop(sym.Tb, sym.Y);
+            SsaverOverlay.Children.Add(sym.Tb);
+            _ssSymbols.Add(sym);
+        }
+        SsaverOverlay.Visibility = Visibility.Visible;
+        _ssaverTick.Start();
+    }
+
+    void StopScreensaver()
+    {
+        if (!_ssaverActive) return;
+        _ssaverActive = false;
+        _ssaverTick.Stop();
+        SsaverOverlay.Visibility = Visibility.Collapsed;
+        _idleTick.Start();
+    }
+
+    void SsaverTick(object? _, EventArgs __)
+    {
+        double w = SsaverOverlay.ActualWidth;
+        double h = SsaverOverlay.ActualHeight;
+        foreach (var sym in _ssSymbols)
+        {
+            sym.X += sym.Vx; sym.Y += sym.Vy;
+            if (sym.X < 0) sym.X = w; else if (sym.X > w) sym.X = 0;
+            if (sym.Y < 0) sym.Y = h; else if (sym.Y > h) sym.Y = 0;
+            Canvas.SetLeft(sym.Tb, sym.X);
+            Canvas.SetTop(sym.Tb, sym.Y);
+        }
+    }
+
+    void ResetIdle()
+    {
+        if (_ssaverActive) { StopScreensaver(); return; }
+        _idleTick.Stop();
+        _idleTick.Start();
+    }
+
+    // ── Shared memory path ───────────────────────────────────────────────────
+
+    string GetMemoryPath()
+    {
+        var root = string.IsNullOrEmpty(_config.SharedMemoryPath)
+            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "wiredterm", "memory")
+            : Environment.ExpandEnvironmentVariables(_config.SharedMemoryPath);
+        return Path.Combine(root, "shared_memory.md");
     }
 
     // ── Utilities ────────────────────────────────────────────────────────────
