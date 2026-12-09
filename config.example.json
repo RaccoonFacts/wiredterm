@@ -1,0 +1,22 @@
+{
+  "systemPrompt": "You are connected to the Wired. Be precise and technical.",
+  "defaultProvider": "claude",
+  "claude": {
+    "apiKey": "",
+    "model": "claude-sonnet-4-6"
+  },
+  "ollama": {
+    "baseUrl": "http://localhost:11434",
+    "model": "llama3.2"
+  },
+  "opencode": {
+    "baseUrl": "http://localhost:3000",
+    "model": "opencode"
+  },
+  "comfy": {
+    "baseUrl": "http://localhost:8188",
+    "checkpoint": "",
+    "width": 768,
+    "height": 768
+  }
+}
