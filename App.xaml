@@ -1,0 +1,16 @@
+<Application x:Class="WiredTerm.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             StartupUri="MainWindow.xaml">
+    <Application.Resources>
+        <SolidColorBrush x:Key="ScreenBg" Color="#060010"/>
+        <SolidColorBrush x:Key="FrameBg" Color="#0f051f"/>
+        <SolidColorBrush x:Key="AccentViolet" Color="#c77dff"/>
+        <SolidColorBrush x:Key="AccentPink" Color="#ff79c6"/>
+        <SolidColorBrush x:Key="TextPrimary" Color="#c4b5fd"/>
+        <SolidColorBrush x:Key="TextMuted" Color="#6b4fa0"/>
+        <SolidColorBrush x:Key="BorderDark" Color="#3a1a6e"/>
+        <SolidColorBrush x:Key="UserBubbleBg" Color="#130d2a"/>
+        <SolidColorBrush x:Key="AiBubbleBg" Color="#0d0820"/>
+    </Application.Resources>
+</Application>
