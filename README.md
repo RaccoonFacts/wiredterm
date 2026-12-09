@@ -1,27 +1,30 @@
 # wiredterm
 
-A graphical AI terminal with a Serial Experiments Lain aesthetic. Deep purple CRT TV frame, violet glow, scanlines, and static noise that fires while the model is thinking.
+A WPF AI terminal with a Serial Experiments Lain / 90s CRT aesthetic. Realistic monitor frame with thick bezel, bottom chin with NAVI branding and power LED. Inside the screen: a dark desktop with draggable Win95-style app windows — one per AI provider. Violet scanlines, static noise during streaming.
 
-![preview](preview.svg)
+![preview](preview.png)
 
-## Providers
+## Apps
 
-Switchable mid-session with `/model`:
+Double-click any desktop icon to open it. Each runs independently with its own conversation history.
 
-| Provider | Command |
-|----------|---------|
-| Claude (Anthropic) | `/model claude` or `/model claude:claude-opus-4-5` |
-| Llama via Ollama | `/model ollama` or `/model ollama:llama3.2` |
-| OpenCode (local) | `/model opencode` |
+| Icon | App | Provider |
+|------|-----|----------|
+| ◈ | CLAUDE.EXE | Anthropic Claude |
+| ◉ | LLAMA.EXE | Ollama (local Llama) |
+| ◫ | OPENCODE.EXE | OpenCode (local) |
+| ◪ | COMFY.EXE | ComfyUI image generator |
 
 ## Commands
 
+Inside any chat window:
+
 ```
-/model [name[:model]]   switch provider, or list available ones
-/clear                  wipe chat history
-/imagine <prompt>       generate an image via ComfyUI
+/model [name[:model]]   switch this window's provider
+/clear                  clear this window's history
+/imagine <prompt>       generate image via ComfyUI
 /help                   show commands
-Esc                     cancel a streaming response
+Esc                     cancel streaming response
 ```
 
 ## Setup

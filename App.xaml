@@ -3,14 +3,123 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              StartupUri="MainWindow.xaml">
     <Application.Resources>
-        <SolidColorBrush x:Key="ScreenBg" Color="#060010"/>
-        <SolidColorBrush x:Key="FrameBg" Color="#0f051f"/>
-        <SolidColorBrush x:Key="AccentViolet" Color="#c77dff"/>
-        <SolidColorBrush x:Key="AccentPink" Color="#ff79c6"/>
-        <SolidColorBrush x:Key="TextPrimary" Color="#c4b5fd"/>
-        <SolidColorBrush x:Key="TextMuted" Color="#6b4fa0"/>
-        <SolidColorBrush x:Key="BorderDark" Color="#3a1a6e"/>
-        <SolidColorBrush x:Key="UserBubbleBg" Color="#130d2a"/>
-        <SolidColorBrush x:Key="AiBubbleBg" Color="#0d0820"/>
+
+        <!-- Scanline tile brush (shared) -->
+        <DrawingBrush x:Key="ScanlineBrush" TileMode="Tile"
+                      Viewport="0,0,2,3" ViewportUnits="Absolute">
+            <DrawingBrush.Drawing>
+                <GeometryDrawing Brush="#000000">
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry Rect="0,0,2,1"/>
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+            </DrawingBrush.Drawing>
+        </DrawingBrush>
+
+        <!-- Desktop grid wallpaper -->
+        <DrawingBrush x:Key="GridWallpaper" TileMode="Tile"
+                      Viewport="0,0,32,32" ViewportUnits="Absolute">
+            <DrawingBrush.Drawing>
+                <DrawingGroup>
+                    <GeometryDrawing Geometry="M 0,0 L 32,0">
+                        <GeometryDrawing.Pen><Pen Brush="#4a1080" Thickness="0.4"/></GeometryDrawing.Pen>
+                    </GeometryDrawing>
+                    <GeometryDrawing Geometry="M 0,0 L 0,32">
+                        <GeometryDrawing.Pen><Pen Brush="#4a1080" Thickness="0.4"/></GeometryDrawing.Pen>
+                    </GeometryDrawing>
+                </DrawingGroup>
+            </DrawingBrush.Drawing>
+        </DrawingBrush>
+
+        <!-- Chat message DataTemplate (used by all app windows) -->
+        <DataTemplate x:Key="ChatMsg">
+            <Grid Margin="2,3">
+                <Grid.Style>
+                    <Style TargetType="Grid">
+                        <Setter Property="HorizontalAlignment" Value="Left"/>
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding Role}" Value="user">
+                                <Setter Property="HorizontalAlignment" Value="Right"/>
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding Role}" Value="system">
+                                <Setter Property="HorizontalAlignment" Value="Center"/>
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding Role}" Value="image">
+                                <Setter Property="HorizontalAlignment" Value="Center"/>
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding Role}" Value="error">
+                                <Setter Property="HorizontalAlignment" Value="Center"/>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Grid.Style>
+
+                <!-- Image display -->
+                <Border MaxWidth="480">
+                    <Border.Style>
+                        <Style TargetType="Border">
+                            <Setter Property="Visibility" Value="Collapsed"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding Role}" Value="image">
+                                    <Setter Property="Visibility" Value="Visible"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
+                    <Image Source="{Binding Image}" MaxHeight="380" Stretch="Uniform"
+                           RenderOptions.BitmapScalingMode="HighQuality"/>
+                </Border>
+
+                <!-- Text bubble -->
+                <Border CornerRadius="2" MaxWidth="480" Padding="9,6">
+                    <Border.Style>
+                        <Style TargetType="Border">
+                            <Setter Property="Background" Value="#0d0820"/>
+                            <Setter Property="BorderBrush" Value="#2d1458"/>
+                            <Setter Property="BorderThickness" Value="1"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding Role}" Value="user">
+                                    <Setter Property="Background" Value="#120a28"/>
+                                    <Setter Property="BorderBrush" Value="#6d28d9"/>
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding Role}" Value="system">
+                                    <Setter Property="Background" Value="Transparent"/>
+                                    <Setter Property="BorderThickness" Value="0"/>
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding Role}" Value="error">
+                                    <Setter Property="Background" Value="#18040a"/>
+                                    <Setter Property="BorderBrush" Value="#be185d"/>
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding Role}" Value="image">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
+                    <TextBlock Text="{Binding Text}" TextWrapping="Wrap"
+                               FontFamily="Consolas, Courier New" FontSize="11" LineHeight="17">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Foreground" Value="#c4b5fd"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Role}" Value="user">
+                                        <Setter Property="Foreground" Value="#ede9fe"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding Role}" Value="system">
+                                        <Setter Property="Foreground" Value="#5b21b6"/>
+                                        <Setter Property="FontStyle" Value="Italic"/>
+                                        <Setter Property="FontSize" Value="10"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding Role}" Value="error">
+                                        <Setter Property="Foreground" Value="#f472b6"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                </Border>
+            </Grid>
+        </DataTemplate>
+
     </Application.Resources>
 </Application>
