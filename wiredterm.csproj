@@ -11,5 +11,6 @@
   </PropertyGroup>
   <ItemGroup>
     <Resource Include="Assets\Textures\wallpaper.png"/>
+    <Resource Include="Assets\Textures\pattern.png"/>
   </ItemGroup>
 </Project>

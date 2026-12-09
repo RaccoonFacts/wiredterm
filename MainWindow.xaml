@@ -102,12 +102,14 @@
                         <!-- Desktop wallpaper — solid Win95-style OS desktop color -->
                         <Rectangle Fill="#1e1050"/>
 
-                        <!-- Concrete stucco texture overlay — CC0 from ambientCG, tiled at low opacity -->
-                        <Rectangle Opacity="0.055" IsHitTestVisible="False">
+                        <!-- Win9x diagonal stripe pattern (peteroupc/classic-wallpaper, Unlicense) -->
+                        <Rectangle Opacity="0.13" IsHitTestVisible="False"
+                                   RenderOptions.BitmapScalingMode="NearestNeighbor">
                             <Rectangle.Fill>
-                                <ImageBrush ImageSource="/Assets/Textures/wallpaper.png"
+                                <ImageBrush ImageSource="/Assets/Textures/pattern.png"
                                             TileMode="Tile"
-                                            Viewport="0,0,256,256"
+                                            Stretch="None"
+                                            Viewport="0,0,32,32"
                                             ViewportUnits="Absolute"/>
                             </Rectangle.Fill>
                         </Rectangle>

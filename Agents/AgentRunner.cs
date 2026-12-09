@@ -18,21 +18,25 @@ public class AgentRunner
     static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(90) };
     static readonly Regex ToolRx = new(@"<(\w+)>([\s\S]*?)</\1>", RegexOptions.Compiled);
 
-    const string SystemPrompt = """
+    static string BuildSystemPrompt(string workspaceDir) => $"""
         You are NAVI, an autonomous agent running on this PC. Complete tasks using your tools.
         Think step by step. Use tools, observe results, continue until the task is done.
+
+        WORKSPACE: {workspaceDir}
+        — Your working directory. Relative paths resolve here. User can drop files here for you.
+        — Your persistent memory is at: {workspaceDir}\memory.md
 
         TOOLS — output a tag in your response to call a tool:
         <run>powershell_script</run>                      — execute PowerShell on this PC
         <browse>https://url.com</browse>                  — read a webpage as clean text
         <search>query terms</search>                      — web search
-        <download>https://url|C:\dest\file.ext</download> — download a file (pipe-separated)
-        <read_file>C:\path\to\file</read_file>            — read a local file
-        <write_file>C:\path|content here</write_file>     — write to a file (pipe-separated)
-        <remember>fact to save</remember>                 — save to persistent shared memory
+        <download>https://url|filename.ext</download>     — download to workspace (or abs path)
+        <read_file>filename.txt</read_file>               — read file (relative = workspace)
+        <write_file>filename.txt|content here</write_file>— write file (relative = workspace)
+        <remember>fact to save</remember>                 — append to workspace memory.md
         <ask_claude>hard question</ask_claude>            — escalate to Claude API for complex reasoning
         <clipboard>get</clipboard>                        — read clipboard text
-        <extract>C:\archive.zip|C:\dest\</extract>        — extract an archive
+        <extract>archive.zip|dest\</extract>              — extract archive (relative = workspace)
 
         Rules:
         - Use tools to actually do things, don't just describe them
@@ -45,18 +49,25 @@ public class AgentRunner
     readonly string _ollamaUrl;
     readonly string _ollamaModel;
     readonly string? _claudeApiKey;
+    readonly string _workspaceDir;
     readonly string _memoryPath;
+
+    public string WorkspaceDir => _workspaceDir;
 
     public AgentRunner(AppConfig config)
     {
-        _ollamaUrl   = (config.Ollama.BaseUrl ?? "http://localhost:11434").TrimEnd('/');
-        _ollamaModel = config.Ollama.Model ?? "llama3.2";
+        _ollamaUrl    = (config.Ollama.BaseUrl ?? "http://localhost:11434").TrimEnd('/');
+        _ollamaModel  = config.Ollama.Model ?? "llama3.2";
         _claudeApiKey = config.Claude.ApiKey;
-        _memoryPath = string.IsNullOrEmpty(config.SharedMemoryPath)
-            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-                           "wiredterm", "memory", "shared_memory.md")
-            : Environment.ExpandEnvironmentVariables(config.SharedMemoryPath);
+        _workspaceDir = config.ResolvedWorkspaceDir;
+        Directory.CreateDirectory(_workspaceDir);
+        _memoryPath = !string.IsNullOrEmpty(config.SharedMemoryPath)
+            ? Environment.ExpandEnvironmentVariables(config.SharedMemoryPath)
+            : Path.Combine(_workspaceDir, "memory.md");
     }
+
+    string Abs(string path) =>
+        Path.IsPathRooted(path) ? path : Path.Combine(_workspaceDir, path);
 
     public async IAsyncEnumerable<AgentEvent> RunAsync(
         List<HistoryMessage> history,
@@ -67,7 +78,7 @@ public class AgentRunner
 
         while (iterations++ < Max && !ct.IsCancellationRequested)
         {
-            var msgs = new List<object> { new { role = "system", content = SystemPrompt } };
+            var msgs = new List<object> { new { role = "system", content = BuildSystemPrompt(_workspaceDir) } };
             foreach (var h in history)
                 msgs.Add(new { role = h.Role == "tool" ? "user" : h.Role, content = h.Content });
 
@@ -142,13 +153,13 @@ public class AgentRunner
                         "run"        => await ExecRun(args, ct),
                         "browse"     => await ExecBrowse(args, ct),
                         "search"     => await ExecSearch(args, ct),
-                        "download"   => await ExecDownload(args, ct),
-                        "read_file"  => ExecReadFile(args),
-                        "write_file" => ExecWriteFile(args),
+                        "download"   => await ExecDownload(args, _workspaceDir, ct),
+                        "read_file"  => ExecReadFile(Abs(args)),
+                        "write_file" => ExecWriteFile(args, _workspaceDir),
                         "remember"   => ExecRemember(args),
                         "ask_claude" => await ExecAskClaude(args, ct),
                         "clipboard"  => ExecClipboard(),
-                        "extract"    => await ExecExtract(args, ct),
+                        "extract"    => await ExecExtract(args, _workspaceDir, ct),
                         _            => $"[unknown tool: {tool}]"
                     };
                 }
@@ -214,12 +225,13 @@ public class AgentRunner
         return text[..Math.Min(text.Length, 4000)];
     }
 
-    static async Task<string> ExecDownload(string args, CancellationToken ct)
+    static async Task<string> ExecDownload(string args, string workspaceDir, CancellationToken ct)
     {
         var sep = args.IndexOf('|');
-        if (sep < 0) return "ERROR: format is url|dest_path";
-        var url  = args[..sep].Trim();
-        var dest = args[(sep + 1)..].Trim();
+        if (sep < 0) return "ERROR: format is url|filename_or_path";
+        var url      = args[..sep].Trim();
+        var destArg  = args[(sep + 1)..].Trim();
+        var dest     = Path.IsPathRooted(destArg) ? destArg : Path.Combine(workspaceDir, destArg);
         var dir = Path.GetDirectoryName(dest);
         if (dir != null) Directory.CreateDirectory(dir);
         var bytes = await Http.GetByteArrayAsync(url, ct);
@@ -234,11 +246,12 @@ public class AgentRunner
         return text[..Math.Min(text.Length, 6000)];
     }
 
-    static string ExecWriteFile(string args)
+    static string ExecWriteFile(string args, string workspaceDir)
     {
         var sep = args.IndexOf('|');
         if (sep < 0) return "ERROR: format is path|content";
-        var path    = args[..sep].Trim();
+        var pathArg = args[..sep].Trim();
+        var path    = Path.IsPathRooted(pathArg) ? pathArg : Path.Combine(workspaceDir, pathArg);
         var content = args[(sep + 1)..];
         var dir = Path.GetDirectoryName(path);
         if (dir != null) Directory.CreateDirectory(dir);
@@ -253,12 +266,14 @@ public class AgentRunner
         return string.IsNullOrEmpty(text) ? "[clipboard empty]" : text![..Math.Min(text!.Length, 4000)];
     }
 
-    static Task<string> ExecExtract(string args, CancellationToken _)
+    static Task<string> ExecExtract(string args, string workspaceDir, CancellationToken _)
     {
         var sep = args.IndexOf('|');
         if (sep < 0) return Task.FromResult("ERROR: format is archive|dest_dir");
-        var archive = args[..sep].Trim();
-        var dest    = args[(sep + 1)..].Trim();
+        var archArg = args[..sep].Trim();
+        var destArg = args[(sep + 1)..].Trim();
+        var archive = Path.IsPathRooted(archArg) ? archArg : Path.Combine(workspaceDir, archArg);
+        var dest    = Path.IsPathRooted(destArg) ? destArg : Path.Combine(workspaceDir, destArg);
         if (!File.Exists(archive)) return Task.FromResult($"ERROR: archive not found: {archive}");
         try
         {

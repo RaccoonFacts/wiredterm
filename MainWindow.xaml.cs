@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
@@ -536,6 +537,8 @@ public partial class MainWindow : Window
         content.RowDefinitions.Add(new RowDefinition { Height = new GridLength(32) });
         Grid.SetRow(content, 1);
 
+        content.RowDefinitions.Add(new RowDefinition { Height = new GridLength(16) });
+
         var scroll = new ScrollViewer
         {
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
@@ -609,6 +612,31 @@ public partial class MainWindow : Window
         inputGrid.Children.Add(sendBorder);
         inputBorder.Child = inputGrid;
         content.Children.Add(inputBorder);
+
+        // Workspace status bar — shows path, click to open in Explorer
+        var workspacePath = _config.ResolvedWorkspaceDir;
+        var wsBar = new Border
+        {
+            Background = new SolidColorBrush(Color.FromRgb(0x01, 0x08, 0x0d)),
+            Cursor = Cursors.Hand,
+        };
+        wsBar.Child = new TextBlock
+        {
+            Text = $"  📁 {workspacePath}",
+            FontFamily = new FontFamily("Consolas"), FontSize = 9,
+            Foreground = new SolidColorBrush(Color.FromRgb(0x0e, 0x74, 0x90)),
+            VerticalAlignment = VerticalAlignment.Center,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+        };
+        wsBar.MouseLeftButtonDown += (s, e) =>
+        {
+            Directory.CreateDirectory(workspacePath);
+            Process.Start(new ProcessStartInfo("explorer.exe", workspacePath) { UseShellExecute = true });
+            e.Handled = true;
+        };
+        Grid.SetRow(wsBar, 2);
+        content.Children.Add(wsBar);
+
         root.Children.Add(content);
         frame.Child = root;
 
