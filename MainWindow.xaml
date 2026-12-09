@@ -10,34 +10,56 @@
         <!-- ══════════════════════════════════════
              MONITOR BODY (the plastic case)
              ══════════════════════════════════════ -->
-        <Border x:Name="MonitorOuter" Margin="18,18,18,78" CornerRadius="12"
+        <Border x:Name="MonitorOuter" Margin="18,18,18,78" CornerRadius="14"
                 MouseLeftButtonDown="MonitorOuter_MouseDown">
             <Border.Background>
+                <!-- Noticeably lighter than transparent — reads as physical plastic -->
                 <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                    <GradientStop Color="#281540" Offset="0"/>
-                    <GradientStop Color="#1c0d30" Offset="0.5"/>
-                    <GradientStop Color="#120828" Offset="1"/>
+                    <GradientStop Color="#4a2878" Offset="0"/>
+                    <GradientStop Color="#3a1e60" Offset="0.4"/>
+                    <GradientStop Color="#2a1448" Offset="0.75"/>
+                    <GradientStop Color="#1e0e38" Offset="1"/>
                 </LinearGradientBrush>
             </Border.Background>
             <Border.Effect>
-                <DropShadowEffect Color="#8b5cf6" BlurRadius="48" ShadowDepth="0" Opacity="0.55"/>
+                <DropShadowEffect Color="#7c3aed" BlurRadius="60" ShadowDepth="0" Opacity="0.80"/>
             </Border.Effect>
 
             <Grid>
-                <!-- Left edge highlight -->
-                <Rectangle HorizontalAlignment="Left" Width="6" Margin="0,30,0,30" Opacity="0.25">
+                <!-- Top-left plastic sheen -->
+                <Rectangle HorizontalAlignment="Left" VerticalAlignment="Top"
+                           Width="260" Height="160" Opacity="0.08" IsHitTestVisible="False">
+                    <Rectangle.Fill>
+                        <RadialGradientBrush Center="0,0" GradientOrigin="0,0" RadiusX="1" RadiusY="1">
+                            <GradientStop Color="White" Offset="0"/>
+                            <GradientStop Color="Transparent" Offset="1"/>
+                        </RadialGradientBrush>
+                    </Rectangle.Fill>
+                </Rectangle>
+
+                <!-- Left edge bevel highlight -->
+                <Rectangle HorizontalAlignment="Left" Width="4" Margin="0,20,0,20" Opacity="0.45">
                     <Rectangle.Fill>
                         <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
-                            <GradientStop Color="#7c3aed" Offset="0"/>
+                            <GradientStop Color="#a855f7" Offset="0"/>
                             <GradientStop Color="Transparent" Offset="1"/>
                         </LinearGradientBrush>
                     </Rectangle.Fill>
                 </Rectangle>
-                <!-- Right edge highlight -->
-                <Rectangle HorizontalAlignment="Right" Width="6" Margin="0,30,0,30" Opacity="0.25">
+                <!-- Right edge bevel shadow -->
+                <Rectangle HorizontalAlignment="Right" Width="4" Margin="0,20,0,20" Opacity="0.25">
                     <Rectangle.Fill>
                         <LinearGradientBrush StartPoint="1,0" EndPoint="0,0">
-                            <GradientStop Color="#7c3aed" Offset="0"/>
+                            <GradientStop Color="#0a0018" Offset="0"/>
+                            <GradientStop Color="Transparent" Offset="1"/>
+                        </LinearGradientBrush>
+                    </Rectangle.Fill>
+                </Rectangle>
+                <!-- Bottom bevel shadow -->
+                <Rectangle VerticalAlignment="Bottom" Height="4" Margin="20,0,20,0" Opacity="0.4">
+                    <Rectangle.Fill>
+                        <LinearGradientBrush StartPoint="0,1" EndPoint="0,0">
+                            <GradientStop Color="#0a0018" Offset="0"/>
                             <GradientStop Color="Transparent" Offset="1"/>
                         </LinearGradientBrush>
                     </Rectangle.Fill>
@@ -46,16 +68,35 @@
                 <!-- TOP BEZEL — drag area + camera dot -->
                 <Grid x:Name="TopBezel" VerticalAlignment="Top" Height="42"
                       MouseLeftButtonDown="MonitorOuter_MouseDown" Cursor="SizeAll">
-                    <Ellipse Width="6" Height="6"
+                    <Ellipse Width="7" Height="7"
                              HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,10,0,0"
-                             Fill="#0f0624" Stroke="#2d1458" StrokeThickness="1"/>
+                             Fill="#120830" Stroke="#5b21b6" StrokeThickness="1.5">
+                        <Ellipse.Effect>
+                            <DropShadowEffect Color="#7c3aed" BlurRadius="6" ShadowDepth="0" Opacity="0.7"/>
+                        </Ellipse.Effect>
+                    </Ellipse>
                 </Grid>
 
                 <!-- ══════════════════
-                     SCREEN AREA
+                     SCREEN RECESS — outer bevel ring, then inner screen
                      ══════════════════ -->
+                <!-- Bevel outer (shadow ring — simulates physical depth) -->
+                <Border Margin="44,38,44,84" CornerRadius="6"
+                        Background="#0a0018" BorderBrush="#180835" BorderThickness="2"
+                        IsHitTestVisible="False"/>
+                <!-- Bevel inner highlight (top-left lit edge) -->
+                <Border Margin="46,40,46,86" CornerRadius="5"
+                        BorderThickness="1,1,0,0" IsHitTestVisible="False">
+                    <Border.BorderBrush>
+                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                            <GradientStop Color="#6d28d9" Offset="0"/>
+                            <GradientStop Color="Transparent" Offset="0.6"/>
+                        </LinearGradientBrush>
+                    </Border.BorderBrush>
+                </Border>
+
                 <Border x:Name="ScreenBorder" Margin="48,42,48,88"
-                        CornerRadius="5" Background="#010008" ClipToBounds="True">
+                        CornerRadius="4" Background="#010008" ClipToBounds="True">
 
                     <Grid>
                         <!-- Desktop wallpaper gradient -->
@@ -142,19 +183,23 @@
 
                     <!-- Left vents -->
                     <StackPanel HorizontalAlignment="Left" VerticalAlignment="Center" Margin="18,8,0,0">
-                        <Rectangle Width="34" Height="2" Fill="#2d1458" Margin="0,2.5" Opacity="0.70"/>
-                        <Rectangle Width="29" Height="2" Fill="#2d1458" Margin="0,2.5" Opacity="0.55"/>
-                        <Rectangle Width="23" Height="2" Fill="#2d1458" Margin="0,2.5" Opacity="0.40"/>
-                        <Rectangle Width="17" Height="2" Fill="#2d1458" Margin="0,2.5" Opacity="0.28"/>
+                        <Rectangle Width="34" Height="2" Fill="#5b21b6" Margin="0,2.5" Opacity="0.55"/>
+                        <Rectangle Width="29" Height="2" Fill="#4a1a9a" Margin="0,2.5" Opacity="0.45"/>
+                        <Rectangle Width="23" Height="2" Fill="#3d1580" Margin="0,2.5" Opacity="0.35"/>
+                        <Rectangle Width="17" Height="2" Fill="#2d1060" Margin="0,2.5" Opacity="0.25"/>
                     </StackPanel>
 
                     <!-- Brand -->
                     <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,6,0,0">
                         <TextBlock Text="N  A  V  I" FontFamily="Consolas" FontSize="13"
-                                   FontWeight="Bold" Foreground="#2d1458" HorizontalAlignment="Center"/>
+                                   FontWeight="Bold" Foreground="#6d28d9" HorizontalAlignment="Center">
+                            <TextBlock.Effect>
+                                <DropShadowEffect Color="#7c3aed" BlurRadius="8" ShadowDepth="0" Opacity="0.5"/>
+                            </TextBlock.Effect>
+                        </TextBlock>
                         <TextBlock Text="CORPORATION" FontFamily="Consolas" FontSize="7"
-                                   Foreground="#1a0a35" HorizontalAlignment="Center" Margin="0,3,0,0"/>
-                        <Rectangle Width="44" Height="1" Fill="#2d1458" Margin="0,5,0,0" Opacity="0.5"
+                                   Foreground="#4a1a7a" HorizontalAlignment="Center" Margin="0,3,0,0"/>
+                        <Rectangle Width="44" Height="1" Fill="#5b21b6" Margin="0,5,0,0" Opacity="0.6"
                                    HorizontalAlignment="Center"/>
                     </StackPanel>
 
@@ -173,13 +218,13 @@
 
                     <!-- Right vents -->
                     <StackPanel HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,8,18,0">
-                        <Rectangle Width="34" Height="2" Fill="#2d1458" Margin="0,2.5" Opacity="0.70"
+                        <Rectangle Width="34" Height="2" Fill="#5b21b6" Margin="0,2.5" Opacity="0.55"
                                    HorizontalAlignment="Right"/>
-                        <Rectangle Width="29" Height="2" Fill="#2d1458" Margin="0,2.5" Opacity="0.55"
+                        <Rectangle Width="29" Height="2" Fill="#4a1a9a" Margin="0,2.5" Opacity="0.45"
                                    HorizontalAlignment="Right"/>
-                        <Rectangle Width="23" Height="2" Fill="#2d1458" Margin="0,2.5" Opacity="0.40"
+                        <Rectangle Width="23" Height="2" Fill="#3d1580" Margin="0,2.5" Opacity="0.35"
                                    HorizontalAlignment="Right"/>
-                        <Rectangle Width="17" Height="2" Fill="#2d1458" Margin="0,2.5" Opacity="0.28"
+                        <Rectangle Width="17" Height="2" Fill="#2d1060" Margin="0,2.5" Opacity="0.25"
                                    HorizontalAlignment="Right"/>
                     </StackPanel>
                 </Grid>
@@ -194,21 +239,21 @@
             <Path Data="M 25,0 L 0,52 L 100,52 L 75,0 Z">
                 <Path.Fill>
                     <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                        <GradientStop Color="#1f1040" Offset="0"/>
-                        <GradientStop Color="#120828" Offset="1"/>
+                        <GradientStop Color="#3a1e60" Offset="0"/>
+                        <GradientStop Color="#2a1448" Offset="1"/>
                     </LinearGradientBrush>
                 </Path.Fill>
             </Path>
         </Viewbox>
 
         <!-- BASE PLATE -->
-        <Rectangle Width="260" Height="16" HorizontalAlignment="Center"
-                   VerticalAlignment="Bottom" Margin="0,0,0,16"
-                   RadiusX="4" RadiusY="4" IsHitTestVisible="False">
+        <Rectangle Width="300" Height="18" HorizontalAlignment="Center"
+                   VerticalAlignment="Bottom" Margin="0,0,0,14"
+                   RadiusX="5" RadiusY="5" IsHitTestVisible="False">
             <Rectangle.Fill>
                 <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                    <GradientStop Color="#1f1040" Offset="0"/>
-                    <GradientStop Color="#0f0820" Offset="1"/>
+                    <GradientStop Color="#3a1e60" Offset="0"/>
+                    <GradientStop Color="#1e0e38" Offset="1"/>
                 </LinearGradientBrush>
             </Rectangle.Fill>
         </Rectangle>
