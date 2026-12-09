@@ -9,4 +9,7 @@
     <RootNamespace>WiredTerm</RootNamespace>
     <AssemblyName>wiredterm</AssemblyName>
   </PropertyGroup>
+  <ItemGroup>
+    <Resource Include="Assets\Textures\wallpaper.png"/>
+  </ItemGroup>
 </Project>

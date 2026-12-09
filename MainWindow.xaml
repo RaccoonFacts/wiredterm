@@ -102,9 +102,15 @@
                         <!-- Desktop wallpaper — solid Win95-style OS desktop color -->
                         <Rectangle Fill="#1e1050"/>
 
-                        <!-- Grid overlay wallpaper — subtle texture like Win95 Stucco -->
-                        <Rectangle Fill="{StaticResource GridWallpaper}" Opacity="0.11"
-                                   IsHitTestVisible="False"/>
+                        <!-- Concrete stucco texture overlay — CC0 from ambientCG, tiled at low opacity -->
+                        <Rectangle Opacity="0.055" IsHitTestVisible="False">
+                            <Rectangle.Fill>
+                                <ImageBrush ImageSource="/Assets/Textures/wallpaper.png"
+                                            TileMode="Tile"
+                                            Viewport="0,0,256,256"
+                                            ViewportUnits="Absolute"/>
+                            </Rectangle.Fill>
+                        </Rectangle>
 
                         <!-- Desktop canvas: icons + app windows live here -->
                         <Canvas x:Name="DesktopCanvas" ClipToBounds="True"
