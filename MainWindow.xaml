@@ -99,19 +99,11 @@
                         CornerRadius="4" Background="#010008" ClipToBounds="True">
 
                     <Grid>
-                        <!-- Desktop wallpaper gradient -->
-                        <Rectangle>
-                            <Rectangle.Fill>
-                                <LinearGradientBrush StartPoint="0.1,0" EndPoint="0.9,1">
-                                    <GradientStop Color="#06000e" Offset="0"/>
-                                    <GradientStop Color="#020008" Offset="0.6"/>
-                                    <GradientStop Color="#08001a" Offset="1"/>
-                                </LinearGradientBrush>
-                            </Rectangle.Fill>
-                        </Rectangle>
+                        <!-- Desktop wallpaper — solid Win95-style OS desktop color -->
+                        <Rectangle Fill="#1e1050"/>
 
-                        <!-- Grid overlay wallpaper -->
-                        <Rectangle Fill="{StaticResource GridWallpaper}" Opacity="0.07"
+                        <!-- Grid overlay wallpaper — subtle texture like Win95 Stucco -->
+                        <Rectangle Fill="{StaticResource GridWallpaper}" Opacity="0.11"
                                    IsHitTestVisible="False"/>
 
                         <!-- Desktop canvas: icons + app windows live here -->

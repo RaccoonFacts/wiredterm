@@ -124,23 +124,13 @@ public partial class MainWindow : Window
 
     void MakeIcon(AppDef def, double left, double top)
     {
-        var accent = ParseColor(def.Hex);
-
-        var iconBox = new Border
+        var iconImg = new Image
         {
             Width = 48, Height = 48,
-            Background = new SolidColorBrush(Color.FromArgb(0x30, 0x1a, 0x05, 0x35)),
-            BorderBrush = new SolidColorBrush(accent),
-            BorderThickness = new Thickness(1.5),
+            Source = MakePixelIcon(def.Id),
             HorizontalAlignment = HorizontalAlignment.Center,
         };
-        iconBox.Child = new TextBlock
-        {
-            Text = def.Icon, FontSize = 22,
-            Foreground = new SolidColorBrush(accent),
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment   = VerticalAlignment.Center,
-        };
+        RenderOptions.SetBitmapScalingMode(iconImg, BitmapScalingMode.NearestNeighbor);
 
         var label = new TextBlock
         {
@@ -155,7 +145,7 @@ public partial class MainWindow : Window
         };
 
         var stack = new StackPanel { Width = 76, Cursor = Cursors.Hand };
-        stack.Children.Add(iconBox);
+        stack.Children.Add(iconImg);
         stack.Children.Add(label);
 
         stack.MouseLeftButtonDown += (s, e) =>
@@ -166,6 +156,87 @@ public partial class MainWindow : Window
         Canvas.SetLeft(stack, left);
         Canvas.SetTop(stack, top);
         DesktopCanvas.Children.Add(stack);
+    }
+
+    static BitmapSource MakePixelIcon(string appId)
+    {
+        const int W = 32, H = 32;
+        var px = new byte[W * H * 4]; // BGRA
+
+        void Set(int x, int y, byte r, byte g, byte b, byte a = 255)
+        {
+            if ((uint)x >= W || (uint)y >= H) return;
+            int i = (y * W + x) * 4;
+            px[i] = b; px[i + 1] = g; px[i + 2] = r; px[i + 3] = a;
+        }
+        void Blk(int x, int y, int w, int h, byte r, byte g, byte b)
+        {
+            for (int dy = 0; dy < h; dy++)
+                for (int dx = 0; dx < w; dx++)
+                    Set(x + dx, y + dy, r, g, b);
+        }
+
+        Blk(0, 0, W, H, 0x0d, 0x0b, 0x2a); // dark indigo base
+
+        switch (appId.ToLower())
+        {
+            case "claude":
+                Blk(2, 2, 28, 28, 0x1e, 0x1b, 0x4b);            // indigo field
+                Blk(3, 10, 26, 12, 0x2d, 0x1a, 0x5e);            // eye whites (purple)
+                Blk(9, 11, 14, 10, 0x7c, 0x3a, 0xed);            // iris
+                Blk(12, 13, 8, 6, 0x14, 0x07, 0x2a);             // pupil
+                Blk(14, 14, 3, 2, 0xc7, 0x7d, 0xff);             // corneal highlight
+                // top lashes
+                Blk(4, 8, 2, 2, 0xc7, 0x7d, 0xff);
+                Blk(10, 7, 2, 2, 0xc7, 0x7d, 0xff);
+                Blk(16, 7, 2, 2, 0xc7, 0x7d, 0xff);
+                Blk(22, 8, 2, 2, 0xc7, 0x7d, 0xff);
+                break;
+
+            case "ollama":
+                Blk(2, 2, 28, 28, 0x1a, 0x0a, 0x05);             // warm dark bg
+                Blk(10, 24, 12, 7, 0xc2, 0x41, 0x0a);            // deep orange base
+                Blk(8, 19, 16, 6, 0xea, 0x58, 0x0c);             // orange mid
+                Blk(10, 14, 12, 6, 0xfb, 0x92, 0x3c);            // amber
+                Blk(12, 10, 8, 5, 0xfe, 0xf0, 0x8c);             // yellow core
+                Blk(14, 6, 4, 5, 0xff, 0xff, 0xdd);              // white tip
+                Blk(11, 12, 3, 3, 0xc2, 0x41, 0x0a);             // shadow flicker L
+                Blk(18, 13, 3, 3, 0xc2, 0x41, 0x0a);             // shadow flicker R
+                break;
+
+            case "opencode":
+                Blk(2, 2, 28, 28, 0x00, 0x00, 0x00);             // black terminal body
+                Blk(2, 2, 28, 5, 0x15, 0x80, 0x3d);              // green title bar
+                Blk(26, 3, 2, 3, 0x99, 0x1b, 0x1b);              // red close btn
+                // > arrow in pixel chunks
+                Blk(5, 12, 2, 2, 0x4a, 0xde, 0x80);
+                Blk(7, 11, 2, 2, 0x4a, 0xde, 0x80);
+                Blk(9, 10, 2, 2, 0x4a, 0xde, 0x80);
+                Blk(9, 14, 2, 2, 0x4a, 0xde, 0x80);
+                Blk(7, 15, 2, 2, 0x4a, 0xde, 0x80);
+                Blk(5, 16, 2, 2, 0x4a, 0xde, 0x80);
+                // cursor underscore
+                Blk(13, 20, 10, 2, 0x4a, 0xde, 0x80);
+                break;
+
+            case "comfy":
+                Blk(2, 2, 28, 28, 0x20, 0x05, 0x12);             // dark warm bg
+                Blk(3, 3, 26, 21, 0xe1, 0x1d, 0x48);             // pink picture frame
+                Blk(5, 5, 22, 17, 0x0a, 0x02, 0x09);             // canvas area
+                Blk(6, 6, 20, 8, 0x1e, 0x1b, 0x4b);              // sky indigo
+                Blk(6, 14, 20, 7, 0x14, 0x53, 0x2d);             // ground green
+                Blk(20, 7, 4, 4, 0xfb, 0xbf, 0x24);              // sun yellow
+                Blk(3, 24, 26, 3, 0x9d, 0x17, 0x4d);             // darker bottom strip
+                break;
+        }
+
+        // 3D bevel: white top-left, shadow bottom-right
+        for (int x = 0; x < W; x++) { Set(x, 0, 0xff, 0xff, 0xff); Set(x, H - 1, 0x40, 0x40, 0x60); }
+        for (int y = 0; y < H; y++) { Set(0, y, 0xff, 0xff, 0xff); Set(W - 1, y, 0x40, 0x40, 0x60); }
+
+        var wb = new WriteableBitmap(W, H, 96, 96, PixelFormats.Bgra32, null);
+        wb.WritePixels(new Int32Rect(0, 0, W, H), px, W * 4, 0);
+        return wb;
     }
 
     void MakeChatWin(AppDef def, double left, double top)
