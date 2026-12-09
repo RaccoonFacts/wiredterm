@@ -7,6 +7,7 @@ using System.Windows.Media;
 using System.Windows.Media.Effects;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
+using WiredTerm.Agents;
 using WiredTerm.Audio;
 using WiredTerm.Config;
 using WiredTerm.Effects;
@@ -28,6 +29,7 @@ public partial class MainWindow : Window
         new("ollama",   "LLAMA.EXE",    "ollama",   "◉", "#f0abfc"),
         new("opencode", "OPENCODE.EXE", "opencode", "◫", "#a78bfa"),
         new("comfy",    "COMFY.EXE",    "comfy",    "◪", "#fb7185"),
+        new("agent",    "AGENT.EXE",    "agent",    "⊛", "#00e5ff"),
     ];
 
     // ── Window state ─────────────────────────────────────────────────────────
@@ -116,8 +118,9 @@ public partial class MainWindow : Window
         foreach (var def in Defs)
         {
             MakeIcon(def, 20, 16 + i * 90);
-            if (def.Id == "comfy") MakeComfyWin(def);
-            else                   MakeChatWin(def, 130 + i * 18, 14 + i * 18);
+            if      (def.Id == "comfy")  MakeComfyWin(def);
+            else if (def.Id == "agent")  MakeAgentWin(def, 130 + i * 18, 14 + i * 18);
+            else                         MakeChatWin(def, 130 + i * 18, 14 + i * 18);
             i++;
         }
     }
@@ -227,6 +230,29 @@ public partial class MainWindow : Window
                 Blk(6, 14, 20, 7, 0x14, 0x53, 0x2d);             // ground green
                 Blk(20, 7, 4, 4, 0xfb, 0xbf, 0x24);              // sun yellow
                 Blk(3, 24, 26, 3, 0x9d, 0x17, 0x4d);             // darker bottom strip
+                break;
+
+            case "agent":
+                Blk(0, 0, W, H, 0x03, 0x0f, 0x18);             // very dark teal
+                Blk(3, 11, 26, 10, 0x0a, 0x30, 0x40);          // eye whites (dark cyan tint)
+                Blk(9, 12, 14, 8,  0x0e, 0x74, 0x90);          // iris teal
+                Blk(12, 13, 8, 6,  0x03, 0x0f, 0x14);          // pupil dark
+                Blk(14, 14, 4, 4,  0x00, 0xe5, 0xff);          // bright cyan highlight
+                Set(15, 15, 0xff, 0xff, 0xff);                  // specular
+                Blk(0, 15, 3, 1,   0x0e, 0x74, 0x90);
+                Blk(0, 12, 1, 7,   0x0e, 0x74, 0x90);
+                Blk(29, 15, 3, 1,  0x0e, 0x74, 0x90);
+                Blk(31, 12, 1, 7,  0x0e, 0x74, 0x90);
+                Blk(10, 7, 12, 1,  0x0e, 0x74, 0x90);
+                Blk(10, 7, 2, 4,   0x0e, 0x74, 0x90);
+                Blk(20, 7, 2, 4,   0x0e, 0x74, 0x90);
+                Blk(10, 24, 12, 1, 0x0e, 0x74, 0x90);
+                Blk(10, 21, 2, 4,  0x0e, 0x74, 0x90);
+                Blk(20, 21, 2, 4,  0x0e, 0x74, 0x90);
+                Blk(5, 5, 2, 2,    0x00, 0xe5, 0xff);
+                Blk(25, 5, 2, 2,   0x00, 0xe5, 0xff);
+                Blk(5, 25, 2, 2,   0x00, 0xe5, 0xff);
+                Blk(25, 25, 2, 2,  0x00, 0xe5, 0xff);
                 break;
         }
 
@@ -434,6 +460,242 @@ public partial class MainWindow : Window
                 Text = $"── {saved.Count} messages restored ──" });
         }
     }
+
+    // ── AGENT.EXE window ─────────────────────────────────────────────────────
+
+    void MakeAgentWin(AppDef def, double left, double top)
+    {
+        var accent = ParseColor(def.Hex);   // #00e5ff
+        var ws = new WinState { Id = def.Id, ProviderId = "agent" };
+
+        var frame = new Border
+        {
+            Width = 520, Height = 600,
+            Background = new SolidColorBrush(Color.FromRgb(0x03, 0x0a, 0x10)),
+            BorderBrush = new SolidColorBrush(Color.FromRgb(0x0e, 0x74, 0x90)),
+            BorderThickness = new Thickness(1),
+            Visibility = Visibility.Collapsed,
+        };
+
+        var root = new Grid();
+        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(22) });
+        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+
+        var titleBar = new Border { Cursor = Cursors.SizeAll, Tag = ws };
+        titleBar.Background = new LinearGradientBrush(
+            Color.FromRgb(0x00, 0x40, 0x50), Color.FromRgb(0x00, 0x20, 0x28), 0.0);
+        Grid.SetRow(titleBar, 0);
+
+        var tbGrid = new Grid();
+        tbGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        tbGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        tbGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+        var titleText = new TextBlock
+        {
+            Text = $"  ⊛  {def.Title}",
+            FontFamily = new FontFamily("Consolas"), FontSize = 10, FontWeight = FontWeights.Bold,
+            Foreground = new SolidColorBrush(accent),
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        Grid.SetColumn(titleText, 0);
+
+        var autoTb = new TextBlock
+        {
+            Text = "AUTO:ON",
+            Foreground = new SolidColorBrush(accent),
+            FontFamily = new FontFamily("Consolas"), FontSize = 9,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, 0, 6, 0),
+            Cursor = Cursors.Hand, Opacity = 0.7,
+        };
+        var autoExecOn = true;
+        autoTb.MouseLeftButtonDown += (s, e) =>
+        {
+            autoExecOn = !autoExecOn;
+            autoTb.Text = autoExecOn ? "AUTO:ON" : "AUTO:OFF";
+            autoTb.Opacity = autoExecOn ? 0.7 : 0.35;
+            e.Handled = true;
+        };
+        Grid.SetColumn(autoTb, 1);
+
+        var btnRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 2, 0) };
+        Grid.SetColumn(btnRow, 2);
+        btnRow.Children.Add(MakeWinBtn("_", accent, () => HideWin(def.Id)));
+        btnRow.Children.Add(MakeWinBtn("×", ParseColor("#f87171"), () => HideWin(def.Id)));
+
+        tbGrid.Children.Add(titleText);
+        tbGrid.Children.Add(autoTb);
+        tbGrid.Children.Add(btnRow);
+        titleBar.Child = tbGrid;
+        titleBar.MouseLeftButtonDown += TitleBar_Down;
+        root.Children.Add(titleBar);
+
+        var content = new Grid();
+        content.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        content.RowDefinitions.Add(new RowDefinition { Height = new GridLength(32) });
+        Grid.SetRow(content, 1);
+
+        var scroll = new ScrollViewer
+        {
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            Background = Brushes.Transparent,
+            Padding = new Thickness(4, 4, 4, 2),
+        };
+        var chatList = new ItemsControl
+        {
+            ItemsSource = ws.Items,
+            ItemTemplate = (DataTemplate)Application.Current.Resources["ChatMsg"],
+        };
+        scroll.Content = chatList;
+        Grid.SetRow(scroll, 0);
+        content.Children.Add(scroll);
+
+        var inputBorder = new Border
+        {
+            BorderBrush = new SolidColorBrush(Color.FromRgb(0x0e, 0x74, 0x90)),
+            BorderThickness = new Thickness(0, 1, 0, 0),
+            Background = new SolidColorBrush(Color.FromRgb(0x01, 0x10, 0x18)),
+        };
+        Grid.SetRow(inputBorder, 1);
+        var inputGrid = new Grid();
+        inputGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        inputGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(48) });
+
+        var inputBox = new TextBox
+        {
+            Background = Brushes.Transparent,
+            Foreground = new SolidColorBrush(Color.FromRgb(0xcc, 0xf5, 0xff)),
+            CaretBrush = new SolidColorBrush(accent),
+            FontFamily = new FontFamily("Consolas"), FontSize = 11,
+            BorderThickness = new Thickness(0),
+            Padding = new Thickness(8, 0, 0, 0),
+            VerticalContentAlignment = VerticalAlignment.Center,
+        };
+        inputBox.KeyDown += (s, e) =>
+        {
+            if (e.Key == Key.Return)
+            {
+                var txt = inputBox.Text.Trim();
+                if (!string.IsNullOrEmpty(txt)) { inputBox.Clear(); _ = SendAgentMessage(ws, txt); }
+                e.Handled = true;
+            }
+            else if (e.Key == Key.Escape) ws.Cts?.Cancel();
+        };
+        Grid.SetColumn(inputBox, 0);
+
+        var sendBorder = new Border
+        {
+            Background = new SolidColorBrush(Color.FromRgb(0x0e, 0x74, 0x90)),
+            Cursor = Cursors.Hand,
+        };
+        sendBorder.Child = new TextBlock
+        {
+            Text = "⏎", FontFamily = new FontFamily("Consolas"), FontSize = 13,
+            Foreground = new SolidColorBrush(accent),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        sendBorder.MouseLeftButtonDown += (s, e) =>
+        {
+            var txt = inputBox.Text.Trim();
+            if (!string.IsNullOrEmpty(txt)) { inputBox.Clear(); _ = SendAgentMessage(ws, txt); }
+            e.Handled = true;
+        };
+        Grid.SetColumn(sendBorder, 1);
+
+        inputGrid.Children.Add(inputBox);
+        inputGrid.Children.Add(sendBorder);
+        inputBorder.Child = inputGrid;
+        content.Children.Add(inputBorder);
+        root.Children.Add(content);
+        frame.Child = root;
+
+        Canvas.SetLeft(frame, left); Canvas.SetTop(frame, top);
+        DesktopCanvas.Children.Add(frame);
+
+        var taskBtn = MakeTaskBtn(def, () => ShowWin(def.Id));
+        TaskbarItems.Children.Add(taskBtn);
+        ws.TaskBtn = taskBtn;
+        ws.Frame = frame;
+        ws.ChatList = chatList;
+        ws.Scroll = scroll;
+        ws.Input = inputBox;
+        _wins[def.Id] = ws;
+
+        ws.Items.Add(new DisplayItem { Role = "agent",
+            Text = $"[AGENT.EXE] NAVI online // {DateTime.Now:yyyy-MM-dd HH:mm}" });
+    }
+
+    async Task SendAgentMessage(WinState ws, string text)
+    {
+        ws.Items.Add(new DisplayItem { Role = "user", Text = text });
+        ws.History.Add(new HistoryMessage("user", text));
+        ScrollBottom(ws);
+        ws.Cts?.Cancel();
+        ws.Cts = new CancellationTokenSource();
+        await RunAgentAsync(ws, ws.Cts.Token);
+    }
+
+    async Task RunAgentAsync(WinState ws, CancellationToken ct)
+    {
+        var runner = new AgentRunner(_config);
+        DisplayItem? streamItem = null;
+
+        await foreach (var ev in runner.RunAsync(ws.History, ct))
+        {
+            Dispatcher.Invoke(() =>
+            {
+                switch (ev.Kind)
+                {
+                    case AgentEventKind.Stream:
+                        if (streamItem == null)
+                        {
+                            streamItem = new DisplayItem { Role = "agent", Text = "" };
+                            ws.Items.Add(streamItem);
+                        }
+                        streamItem.Text += ev.Text;
+                        ScrollBottom(ws);
+                        break;
+
+                    case AgentEventKind.ToolCall:
+                        streamItem = null;
+                        ws.Items.Add(new DisplayItem
+                        {
+                            Role = "tool-call",
+                            Text = $"⚡ {ev.ToolName} → {ev.Text[..Math.Min(ev.Text.Length, 200)]}",
+                        });
+                        ScrollBottom(ws);
+                        break;
+
+                    case AgentEventKind.ToolOutput:
+                        ws.Items.Add(new DisplayItem
+                        {
+                            Role = "tool-out",
+                            Text = $"▶ {ev.Text[..Math.Min(ev.Text.Length, 800)]}",
+                        });
+                        ScrollBottom(ws);
+                        break;
+
+                    case AgentEventKind.ToolError:
+                        ws.Items.Add(new DisplayItem
+                        {
+                            Role = "tool-err",
+                            Text = $"✗ {ev.Text}",
+                        });
+                        ScrollBottom(ws);
+                        break;
+
+                    case AgentEventKind.Done:
+                        streamItem = null;
+                        break;
+                }
+            });
+        }
+    }
+
+    // ── ComfyUI window ───────────────────────────────────────────────────────
 
     void MakeComfyWin(AppDef def)
     {

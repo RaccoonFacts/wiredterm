@@ -1,0 +1,285 @@
+using System.Diagnostics;
+using System.IO;
+using System.Net.Http;
+using System.Runtime.CompilerServices;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Windows;
+using WiredTerm.Config;
+using WiredTerm.Providers;
+
+namespace WiredTerm.Agents;
+
+public enum AgentEventKind { Stream, ToolCall, ToolOutput, ToolError, Done }
+public record AgentEvent(AgentEventKind Kind, string Text, string? ToolName = null);
+
+public class AgentRunner
+{
+    static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(90) };
+    static readonly Regex ToolRx = new(@"<(\w+)>([\s\S]*?)</\1>", RegexOptions.Compiled);
+
+    const string SystemPrompt = """
+        You are NAVI, an autonomous agent running on this PC. Complete tasks using your tools.
+        Think step by step. Use tools, observe results, continue until the task is done.
+
+        TOOLS — output a tag in your response to call a tool:
+        <run>powershell_script</run>                      — execute PowerShell on this PC
+        <browse>https://url.com</browse>                  — read a webpage as clean text
+        <search>query terms</search>                      — web search
+        <download>https://url|C:\dest\file.ext</download> — download a file (pipe-separated)
+        <read_file>C:\path\to\file</read_file>            — read a local file
+        <write_file>C:\path|content here</write_file>     — write to a file (pipe-separated)
+        <remember>fact to save</remember>                 — save to persistent shared memory
+        <ask_claude>hard question</ask_claude>            — escalate to Claude API for complex reasoning
+        <clipboard>get</clipboard>                        — read clipboard text
+        <extract>C:\archive.zip|C:\dest\</extract>        — extract an archive
+
+        Rules:
+        - Use tools to actually do things, don't just describe them
+        - After each tool result, decide if more steps are needed
+        - For destructive ops (delete, format, rm -rf), warn before executing
+        - Max 10 tool calls per message
+        - State your final answer clearly when done
+        """;
+
+    readonly string _ollamaUrl;
+    readonly string _ollamaModel;
+    readonly string? _claudeApiKey;
+    readonly string _memoryPath;
+
+    public AgentRunner(AppConfig config)
+    {
+        _ollamaUrl   = (config.Ollama.BaseUrl ?? "http://localhost:11434").TrimEnd('/');
+        _ollamaModel = config.Ollama.Model ?? "llama3.2";
+        _claudeApiKey = config.Claude.ApiKey;
+        _memoryPath = string.IsNullOrEmpty(config.SharedMemoryPath)
+            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                           "wiredterm", "memory", "shared_memory.md")
+            : Environment.ExpandEnvironmentVariables(config.SharedMemoryPath);
+    }
+
+    public async IAsyncEnumerable<AgentEvent> RunAsync(
+        List<HistoryMessage> history,
+        [EnumeratorCancellation] CancellationToken ct = default)
+    {
+        int iterations = 0;
+        const int Max = 10;
+
+        while (iterations++ < Max && !ct.IsCancellationRequested)
+        {
+            var msgs = new List<object> { new { role = "system", content = SystemPrompt } };
+            foreach (var h in history)
+                msgs.Add(new { role = h.Role == "tool" ? "user" : h.Role, content = h.Content });
+
+            var body = System.Text.Json.JsonSerializer.Serialize(new
+            {
+                model   = _ollamaModel,
+                messages = msgs,
+                stream  = true,
+                options = new { temperature = 0.7 }
+            });
+
+            var sb = new StringBuilder();
+            using var req = new HttpRequestMessage(HttpMethod.Post, $"{_ollamaUrl}/api/chat")
+            {
+                Content = new StringContent(body, Encoding.UTF8, "application/json")
+            };
+
+            // Can't yield inside catch — capture error first, yield after
+            AgentEvent? connectError = null;
+            HttpResponseMessage? resp = null;
+            try { resp = await Http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct); }
+            catch (Exception ex)
+            {
+                connectError = new AgentEvent(AgentEventKind.ToolError, $"Ollama unreachable: {ex.Message}");
+            }
+            if (connectError != null) { yield return connectError; yield break; }
+
+            var chunks = new List<string>();
+            using (resp)
+            {
+                using var stream = await resp.Content.ReadAsStreamAsync(ct);
+                using var reader = new StreamReader(stream);
+                while (!reader.EndOfStream && !ct.IsCancellationRequested)
+                {
+                    var line = await reader.ReadLineAsync(ct);
+                    if (string.IsNullOrWhiteSpace(line)) continue;
+                    string chunk = "";
+                    bool done = false;
+                    try
+                    {
+                        using var doc = System.Text.Json.JsonDocument.Parse(line);
+                        chunk = doc.RootElement.GetProperty("message").GetProperty("content").GetString() ?? "";
+                        done = doc.RootElement.TryGetProperty("done", out var doneEl) && doneEl.GetBoolean();
+                    }
+                    catch { }
+                    if (chunk.Length > 0) chunks.Add(chunk);
+                    if (done) break;
+                }
+            }
+            foreach (var c in chunks) { sb.Append(c); yield return new AgentEvent(AgentEventKind.Stream, c); }
+
+            var full = sb.ToString();
+            history.Add(new HistoryMessage("assistant", full));
+
+            var matches = ToolRx.Matches(full);
+            if (matches.Count == 0) break;
+
+            var toolOutput = new StringBuilder();
+            foreach (Match m in matches)
+            {
+                if (ct.IsCancellationRequested) break;
+                var tool = m.Groups[1].Value;
+                var args = m.Groups[2].Value.Trim();
+                yield return new AgentEvent(AgentEventKind.ToolCall, args, tool);
+
+                string result;
+                bool toolErr = false;
+                try
+                {
+                    result = tool switch
+                    {
+                        "run"        => await ExecRun(args, ct),
+                        "browse"     => await ExecBrowse(args, ct),
+                        "search"     => await ExecSearch(args, ct),
+                        "download"   => await ExecDownload(args, ct),
+                        "read_file"  => ExecReadFile(args),
+                        "write_file" => ExecWriteFile(args),
+                        "remember"   => ExecRemember(args),
+                        "ask_claude" => await ExecAskClaude(args, ct),
+                        "clipboard"  => ExecClipboard(),
+                        "extract"    => await ExecExtract(args, ct),
+                        _            => $"[unknown tool: {tool}]"
+                    };
+                }
+                catch (Exception ex) { result = $"ERROR: {ex.Message}"; toolErr = true; }
+
+                // yield outside try/catch (C# limitation)
+                yield return toolErr
+                    ? new AgentEvent(AgentEventKind.ToolError, result, tool)
+                    : new AgentEvent(AgentEventKind.ToolOutput, result, tool);
+                toolOutput.AppendLine($"[TOOL: {tool}]\n{result}\n");
+            }
+            history.Add(new HistoryMessage("tool", toolOutput.ToString().Trim()));
+        }
+
+        yield return new AgentEvent(AgentEventKind.Done, "");
+    }
+
+    // ── Tool implementations ─────────────────────────────────────────────────
+
+    static async Task<string> ExecRun(string script, CancellationToken ct)
+    {
+        var psi = new ProcessStartInfo("powershell.exe")
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError  = true,
+            UseShellExecute  = false,
+            CreateNoWindow   = true,
+        };
+        psi.ArgumentList.Add("-NoProfile");
+        psi.ArgumentList.Add("-NonInteractive");
+        psi.ArgumentList.Add("-Command");
+        psi.ArgumentList.Add(script);
+        using var proc = Process.Start(psi)!;
+        var stdout = await proc.StandardOutput.ReadToEndAsync(ct);
+        var stderr = await proc.StandardError.ReadToEndAsync(ct);
+        await proc.WaitForExitAsync(ct);
+        var out_ = (stdout + (stderr.Length > 0 ? "\n[stderr]\n" + stderr : "")).Trim();
+        return out_.Length == 0 ? $"[exit {proc.ExitCode}, no output]"
+                                : out_[..Math.Min(out_.Length, 4000)];
+    }
+
+    static async Task<string> ExecBrowse(string url, CancellationToken ct)
+    {
+        var text = await Http.GetStringAsync($"https://r.jina.ai/{url}", ct);
+        return text[..Math.Min(text.Length, 6000)];
+    }
+
+    static async Task<string> ExecSearch(string query, CancellationToken ct)
+    {
+        var enc  = Uri.EscapeDataString(query);
+        var text = await Http.GetStringAsync($"https://s.jina.ai/{enc}", ct);
+        return text[..Math.Min(text.Length, 4000)];
+    }
+
+    static async Task<string> ExecDownload(string args, CancellationToken ct)
+    {
+        var sep = args.IndexOf('|');
+        if (sep < 0) return "ERROR: format is url|dest_path";
+        var url  = args[..sep].Trim();
+        var dest = args[(sep + 1)..].Trim();
+        Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+        var bytes = await Http.GetByteArrayAsync(url, ct);
+        await File.WriteAllBytesAsync(dest, bytes, ct);
+        return $"Downloaded {bytes.Length:N0} bytes → {dest}";
+    }
+
+    static string ExecReadFile(string path)
+    {
+        if (!File.Exists(path)) return $"ERROR: not found: {path}";
+        var text = File.ReadAllText(path);
+        return text[..Math.Min(text.Length, 6000)];
+    }
+
+    static string ExecWriteFile(string args)
+    {
+        var sep = args.IndexOf('|');
+        if (sep < 0) return "ERROR: format is path|content";
+        var path    = args[..sep].Trim();
+        var content = args[(sep + 1)..];
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, content);
+        return $"Written {content.Length} chars → {path}";
+    }
+
+    static string ExecClipboard()
+    {
+        string? text = null;
+        Application.Current.Dispatcher.Invoke(() => text = Clipboard.GetText());
+        return string.IsNullOrEmpty(text) ? "[clipboard empty]" : text![..Math.Min(text!.Length, 4000)];
+    }
+
+    static async Task<string> ExecExtract(string args, CancellationToken ct)
+    {
+        var sep = args.IndexOf('|');
+        if (sep < 0) return "ERROR: format is archive|dest_dir";
+        var archive = args[..sep].Trim();
+        var dest    = args[(sep + 1)..].Trim();
+        if (!File.Exists(archive)) return $"ERROR: archive not found: {archive}";
+        return await ExecRun($"Expand-Archive -Path '{archive}' -DestinationPath '{dest}' -Force", ct);
+    }
+
+    string ExecRemember(string fact)
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(_memoryPath)!);
+            File.AppendAllText(_memoryPath, $"\n- [AGENT {DateTime.Now:yyyy-MM-dd HH:mm}]: {fact}");
+            return $"Saved: {fact}";
+        }
+        catch (Exception ex) { return $"ERROR saving memory: {ex.Message}"; }
+    }
+
+    async Task<string> ExecAskClaude(string question, CancellationToken ct)
+    {
+        if (string.IsNullOrEmpty(_claudeApiKey))
+            return "[ask_claude unavailable: no API key in config]";
+        var body = System.Text.Json.JsonSerializer.Serialize(new
+        {
+            model      = "claude-haiku-4-5",
+            max_tokens = 1024,
+            messages   = new[] { new { role = "user", content = question } }
+        });
+        using var req = new HttpRequestMessage(HttpMethod.Post, "https://api.anthropic.com/v1/messages")
+        {
+            Content = new StringContent(body, Encoding.UTF8, "application/json")
+        };
+        req.Headers.Add("x-api-key", _claudeApiKey);
+        req.Headers.Add("anthropic-version", "2023-06-01");
+        using var resp = await Http.SendAsync(req, ct);
+        var json = await resp.Content.ReadAsStringAsync(ct);
+        using var doc = System.Text.Json.JsonDocument.Parse(json);
+        return doc.RootElement.GetProperty("content")[0].GetProperty("text").GetString() ?? json;
+    }
+}

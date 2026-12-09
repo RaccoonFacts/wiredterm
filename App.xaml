@@ -50,6 +50,7 @@
                             <DataTrigger Binding="{Binding Role}" Value="error">
                                 <Setter Property="HorizontalAlignment" Value="Center"/>
                             </DataTrigger>
+                            <!-- agent / tool roles are all left-aligned (default) -->
                         </Style.Triggers>
                     </Style>
                 </Grid.Style>
@@ -93,6 +94,22 @@
                                 <DataTrigger Binding="{Binding Role}" Value="image">
                                     <Setter Property="Visibility" Value="Collapsed"/>
                                 </DataTrigger>
+                                <DataTrigger Binding="{Binding Role}" Value="agent">
+                                    <Setter Property="Background" Value="#030f17"/>
+                                    <Setter Property="BorderBrush" Value="#0e7490"/>
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding Role}" Value="tool-call">
+                                    <Setter Property="Background" Value="#0a0800"/>
+                                    <Setter Property="BorderBrush" Value="#78350f"/>
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding Role}" Value="tool-out">
+                                    <Setter Property="Background" Value="#030a04"/>
+                                    <Setter Property="BorderBrush" Value="#14532d"/>
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding Role}" Value="tool-err">
+                                    <Setter Property="Background" Value="#100208"/>
+                                    <Setter Property="BorderBrush" Value="#9f1239"/>
+                                </DataTrigger>
                             </Style.Triggers>
                         </Style>
                     </Border.Style>
@@ -112,6 +129,21 @@
                                     </DataTrigger>
                                     <DataTrigger Binding="{Binding Role}" Value="error">
                                         <Setter Property="Foreground" Value="#f472b6"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding Role}" Value="agent">
+                                        <Setter Property="Foreground" Value="#22d3ee"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding Role}" Value="tool-call">
+                                        <Setter Property="Foreground" Value="#fbbf24"/>
+                                        <Setter Property="FontSize" Value="10"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding Role}" Value="tool-out">
+                                        <Setter Property="Foreground" Value="#4ade80"/>
+                                        <Setter Property="FontSize" Value="10"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding Role}" Value="tool-err">
+                                        <Setter Property="Foreground" Value="#f87171"/>
+                                        <Setter Property="FontSize" Value="10"/>
                                     </DataTrigger>
                                 </Style.Triggers>
                             </Style>
