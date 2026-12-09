@@ -93,7 +93,7 @@ public class AgentRunner
             {
                 connectError = new AgentEvent(AgentEventKind.ToolError, $"Ollama unreachable: {ex.Message}");
             }
-            if (connectError != null) { yield return connectError; yield break; }
+            if (connectError != null || resp == null) { yield return connectError!; yield break; }
 
             var chunks = new List<string>();
             using (resp)
@@ -182,12 +182,23 @@ public class AgentRunner
         psi.ArgumentList.Add("-Command");
         psi.ArgumentList.Add(script);
         using var proc = Process.Start(psi)!;
-        var stdout = await proc.StandardOutput.ReadToEndAsync(ct);
-        var stderr = await proc.StandardError.ReadToEndAsync(ct);
-        await proc.WaitForExitAsync(ct);
-        var out_ = (stdout + (stderr.Length > 0 ? "\n[stderr]\n" + stderr : "")).Trim();
-        return out_.Length == 0 ? $"[exit {proc.ExitCode}, no output]"
-                                : out_[..Math.Min(out_.Length, 4000)];
+        // 30s hard timeout — kill if CT fires or timeout expires
+        using var timeoutCts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, timeoutCts.Token);
+        try
+        {
+            var stdout = await proc.StandardOutput.ReadToEndAsync(linked.Token);
+            var stderr = await proc.StandardError.ReadToEndAsync(linked.Token);
+            await proc.WaitForExitAsync(linked.Token);
+            var out_ = (stdout + (stderr.Length > 0 ? "\n[stderr]\n" + stderr : "")).Trim();
+            return out_.Length == 0 ? $"[exit {proc.ExitCode}, no output]"
+                                    : out_[..Math.Min(out_.Length, 4000)];
+        }
+        catch (OperationCanceledException)
+        {
+            try { proc.Kill(entireProcessTree: true); } catch { }
+            return timeoutCts.IsCancellationRequested ? "[killed: 30s timeout]" : "[killed: cancelled]";
+        }
     }
 
     static async Task<string> ExecBrowse(string url, CancellationToken ct)
@@ -209,7 +220,8 @@ public class AgentRunner
         if (sep < 0) return "ERROR: format is url|dest_path";
         var url  = args[..sep].Trim();
         var dest = args[(sep + 1)..].Trim();
-        Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+        var dir = Path.GetDirectoryName(dest);
+        if (dir != null) Directory.CreateDirectory(dir);
         var bytes = await Http.GetByteArrayAsync(url, ct);
         await File.WriteAllBytesAsync(dest, bytes, ct);
         return $"Downloaded {bytes.Length:N0} bytes → {dest}";
@@ -228,7 +240,8 @@ public class AgentRunner
         if (sep < 0) return "ERROR: format is path|content";
         var path    = args[..sep].Trim();
         var content = args[(sep + 1)..];
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        var dir = Path.GetDirectoryName(path);
+        if (dir != null) Directory.CreateDirectory(dir);
         File.WriteAllText(path, content);
         return $"Written {content.Length} chars → {path}";
     }
@@ -240,14 +253,20 @@ public class AgentRunner
         return string.IsNullOrEmpty(text) ? "[clipboard empty]" : text![..Math.Min(text!.Length, 4000)];
     }
 
-    static async Task<string> ExecExtract(string args, CancellationToken ct)
+    static Task<string> ExecExtract(string args, CancellationToken _)
     {
         var sep = args.IndexOf('|');
-        if (sep < 0) return "ERROR: format is archive|dest_dir";
+        if (sep < 0) return Task.FromResult("ERROR: format is archive|dest_dir");
         var archive = args[..sep].Trim();
         var dest    = args[(sep + 1)..].Trim();
-        if (!File.Exists(archive)) return $"ERROR: archive not found: {archive}";
-        return await ExecRun($"Expand-Archive -Path '{archive}' -DestinationPath '{dest}' -Force", ct);
+        if (!File.Exists(archive)) return Task.FromResult($"ERROR: archive not found: {archive}");
+        try
+        {
+            Directory.CreateDirectory(dest);
+            System.IO.Compression.ZipFile.ExtractToDirectory(archive, dest, overwriteFiles: true);
+            return Task.FromResult($"Extracted → {dest}");
+        }
+        catch (Exception ex) { return Task.FromResult($"ERROR: {ex.Message}"); }
     }
 
     string ExecRemember(string fact)
